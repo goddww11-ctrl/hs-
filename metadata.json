@@ -1,0 +1,6 @@
+{
+  "name": "Таверна Легенд",
+  "description": "Тактическая коллекционная карточная игра в стиле тёмного фэнтези с героями, колодами, кампанией боссов и дуэлями",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

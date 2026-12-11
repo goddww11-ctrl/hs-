@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Player progression, currency, unlocked cards, and campaign milestones.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name."
+        },
+        "gold": {
+          "type": "integer",
+          "description": "Tavern gold earned from duels and campaign victories."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total match wins."
+        },
+        "losses": {
+          "type": "integer",
+          "description": "Total match losses."
+        },
+        "winStreak": {
+          "type": "integer",
+          "description": "Current consecutive win streak."
+        },
+        "selectedHeroId": {
+          "type": "string",
+          "description": "Currently selected hero class identifier.",
+          "enum": ["WARRIOR", "MAGE", "WARLOCK"]
+        },
+        "selectedDeckId": {
+          "type": "string",
+          "description": "Active deck ID used for battles."
+        },
+        "unlockedCardIds": {
+          "type": "array",
+          "description": "List of card IDs unlocked in the player's collection."
+        },
+        "defeatedBossIds": {
+          "type": "array",
+          "description": "List of campaign boss IDs defeated by the player."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "gold",
+        "wins",
+        "losses",
+        "winStreak",
+        "selectedHeroId",
+        "selectedDeckId",
+        "unlockedCardIds",
+        "defeatedBossIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomDeck": {
+      "title": "CustomDeck",
+      "description": "A custom 20-card deck built by the player for a specific hero class.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Deck name."
+        },
+        "heroClass": {
+          "type": "string",
+          "description": "Hero class for this deck.",
+          "enum": ["WARRIOR", "MAGE", "WARLOCK"]
+        },
+        "cardIds": {
+          "type": "array",
+          "description": "List of up to 20 card IDs in this deck."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "heroClass",
+        "cardIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Completed duel or campaign match summary.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "heroClass": {
+          "type": "string",
+          "description": "Hero class played.",
+          "enum": ["WARRIOR", "MAGE", "WARLOCK"]
+        },
+        "opponentName": {
+          "type": "string",
+          "description": "Name of the AI opponent or boss."
+        },
+        "opponentClass": {
+          "type": "string",
+          "description": "Hero class of the opponent.",
+          "enum": ["WARRIOR", "MAGE", "WARLOCK"]
+        },
+        "mode": {
+          "type": "string",
+          "description": "Game mode.",
+          "enum": ["CAMPAIGN", "DUEL"]
+        },
+        "won": {
+          "type": "boolean",
+          "description": "Whether the player won the match."
+        },
+        "turns": {
+          "type": "integer",
+          "description": "Total turns played."
+        },
+        "damageDealt": {
+          "type": "integer",
+          "description": "Total damage dealt during the match."
+        },
+        "goldEarned": {
+          "type": "integer",
+          "description": "Gold rewarded for the match."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when match finished (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "heroClass",
+        "opponentName",
+        "opponentClass",
+        "mode",
+        "won",
+        "turns",
+        "damageDealt",
+        "goldEarned",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "User profile, progression, gold, unlocked cards, and campaign progress."
+    },
+    "/users/{userId}/decks/{deckId}": {
+      "schema": { "$ref": "#/entities/CustomDeck" },
+      "description": "User's custom constructed decks."
+    },
+    "/users/{userId}/match_history/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "User's recorded match outcomes."
+    }
+  }
+}
