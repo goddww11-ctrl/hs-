@@ -18,9 +18,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -46,12 +50,15 @@ import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.ParchmentMuted
 import com.example.ui.theme.ReadyEmerald
 import com.example.ui.theme.TavernBorder
+import com.example.ui.theme.TavernObsidian
 import com.example.ui.theme.TavernWoodSurface
 
 @Composable
 fun ProfileHistoryTab(
     profile: PlayerProfile?,
     history: List<MatchRecord>,
+    isGuestMode: Boolean,
+    onSignInWithGoogle: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -108,11 +115,68 @@ fun ProfileHistoryTab(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                                    contentDescription = "Выйти",
+                                    contentDescription = if (isGuestMode) "На экран входа" else "Выйти",
                                     tint = ParchmentMuted
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Выйти", color = ParchmentCream)
+                                Text(
+                                    text = if (isGuestMode) "Экран входа" else "Выйти",
+                                    color = ParchmentCream
+                                )
+                            }
+                        }
+
+                        if (isGuestMode) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ManaCrystalBlue.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, ManaCrystalBlue.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Visibility,
+                                            contentDescription = null,
+                                            tint = ManaCrystalBlue
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Режим просмотра без входа",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = ParchmentCream
+                                        )
+                                    }
+                                    Text(
+                                        text = "Изменения колод, золото и история боёв действуют только до закрытия приложения. Войдите через Google, чтобы сохранять прогресс.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ParchmentMuted
+                                    )
+                                    Button(
+                                        onClick = onSignInWithGoogle,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = BurnishedGold,
+                                            contentColor = TavernObsidian
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("guest_profile_sign_in_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Login,
+                                            contentDescription = null
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Войти через Google",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
 

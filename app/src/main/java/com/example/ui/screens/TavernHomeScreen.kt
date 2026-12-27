@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
@@ -26,6 +30,7 @@ import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,10 +60,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.game.model.ArenaTheme
 import com.example.game.model.CampaignBoss
 import com.example.game.model.HeroClass
 import com.example.ui.theme.BurnishedGold
 import com.example.ui.theme.HealthCrimson
+import com.example.ui.theme.ManaCrystalBlue
 import com.example.ui.theme.ParchmentCream
 import com.example.ui.theme.ParchmentMuted
 import com.example.ui.theme.TavernBorder
@@ -83,8 +91,12 @@ private val TAVERN_TABS = listOf(
 @Composable
 fun TavernHomeScreen(
     viewModel: TavernViewModel,
-    onLaunchDuel: (playerHero: HeroClass, deckIds: List<String>, enemyHero: HeroClass) -> Unit,
+    isGuestMode: Boolean,
+    onRequestSignIn: () -> Unit,
+    onLaunchDuel: (playerHero: HeroClass, deckIds: List<String>, enemyHero: HeroClass, arenaTheme: ArenaTheme) -> Unit,
     onLaunchCampaign: (playerHero: HeroClass, deckIds: List<String>, boss: CampaignBoss) -> Unit,
+    completedTutorialStages: Set<Int> = emptySet(),
+    onLaunchTutorial: (stageIndex: Int, preferredHero: HeroClass) -> Unit = { _, _ -> },
     onSignOut: () -> Unit
 ) {
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
@@ -94,6 +106,10 @@ fun TavernHomeScreen(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    BackHandler(enabled = isGuestMode) {
+        onSignOut()
+    }
 
     LaunchedEffect(feedback) {
         val msg = feedback
@@ -134,28 +150,64 @@ fun TavernHomeScreen(
                             color = BurnishedGold
                         )
 
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = TavernWoodSurface,
-                            border = BorderStroke(1.dp, BurnishedGold.copy(alpha = 0.6f))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            if (isGuestMode) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ManaCrystalBlue.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, ManaCrystalBlue.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { onRequestSignIn() }
+                                        .testTag("topbar_guest_sign_in")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Login,
+                                            contentDescription = "Войти",
+                                            tint = ManaCrystalBlue,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Гость • Войти",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = ParchmentCream
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = TavernWoodSurface,
+                                border = BorderStroke(1.dp, BurnishedGold.copy(alpha = 0.6f))
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Star,
-                                    contentDescription = "Золото",
-                                    tint = BurnishedGold,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "${profile?.gold ?: 0}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ParchmentCream
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Star,
+                                        contentDescription = "Золото",
+                                        tint = BurnishedGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "${profile?.gold ?: 0}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ParchmentCream
+                                    )
+                                }
                             }
                         }
                     }
@@ -259,35 +311,48 @@ fun TavernHomeScreen(
                             }
                         }
                         is UiState.Success -> {
-                            when (selectedTab) {
-                                0 -> TavernPlayTab(
-                                    profile = profile,
-                                    decks = decks,
-                                    onSelectHero = { viewModel.selectHeroAndStarterDeck(it) },
-                                    onStartDuel = { enemyHero ->
-                                        val (hero, deckCards) = viewModel.resolveActiveDeckCards(profile, decks)
-                                        onLaunchDuel(hero, deckCards, enemyHero)
-                                    },
-                                    onStartCampaign = { boss ->
-                                        val (hero, deckCards) = viewModel.resolveActiveDeckCards(profile, decks)
-                                        onLaunchCampaign(hero, deckCards, boss)
-                                    }
-                                )
-                                1 -> DeckBuilderTab(
-                                    profile = profile,
-                                    decks = decks,
-                                    onSelectDeck = { viewModel.selectCustomDeck(it) },
-                                    onSaveDeck = { id, name, hero, cardIds ->
-                                        viewModel.saveCustomDeck(id, name, hero, cardIds)
-                                    },
-                                    onDeleteDeck = { viewModel.deleteCustomDeck(it) },
-                                    onCraftCard = { viewModel.craftCard(it) }
-                                )
-                                else -> ProfileHistoryTab(
-                                    profile = profile,
-                                    history = history,
-                                    onSignOut = onSignOut
-                                )
+                            Crossfade(
+                                targetState = selectedTab,
+                                animationSpec = tween(200),
+                                label = "tavern_tab_crossfade"
+                            ) { tabIndex ->
+                                when (tabIndex) {
+                                    0 -> TavernPlayTab(
+                                        profile = profile,
+                                        decks = decks,
+                                        onSelectHero = { viewModel.selectHeroAndStarterDeck(it) },
+                                        onSelectPresetDeck = { viewModel.selectPresetDeck(it) },
+                                        completedTutorialStages = completedTutorialStages,
+                                        onStartTutorial = { stageIndex, heroClass ->
+                                            onLaunchTutorial(stageIndex, heroClass)
+                                        },
+                                        onStartDuel = { enemyHero, arenaTheme ->
+                                            val (hero, deckCards) = viewModel.resolveActiveDeckCards(profile, decks)
+                                            onLaunchDuel(hero, deckCards, enemyHero, arenaTheme)
+                                        },
+                                        onStartCampaign = { boss ->
+                                            val (hero, deckCards) = viewModel.resolveActiveDeckCards(profile, decks)
+                                            onLaunchCampaign(hero, deckCards, boss)
+                                        }
+                                    )
+                                    1 -> DeckBuilderTab(
+                                        profile = profile,
+                                        decks = decks,
+                                        onSelectDeck = { viewModel.selectCustomDeck(it) },
+                                        onSaveDeck = { id, name, hero, cardIds ->
+                                            viewModel.saveCustomDeck(id, name, hero, cardIds)
+                                        },
+                                        onDeleteDeck = { viewModel.deleteCustomDeck(it) },
+                                        onCraftCard = { viewModel.craftCard(it) }
+                                    )
+                                    else -> ProfileHistoryTab(
+                                        profile = profile,
+                                        history = history,
+                                        isGuestMode = isGuestMode,
+                                        onSignInWithGoogle = onRequestSignIn,
+                                        onSignOut = onSignOut
+                                    )
+                                }
                             }
                         }
                     }

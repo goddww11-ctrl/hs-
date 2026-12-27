@@ -21,10 +21,38 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
+interface TavernDataSource {
+    fun observeProfile(userId: String): Flow<PlayerProfile?>
+    suspend fun ensureProfileInitialized(displayNameHint: String?): Result<Unit>
+    suspend fun selectHeroAndDeck(heroClass: HeroClass, deckId: String): Result<Unit>
+    suspend fun craftCard(cardId: String, cost: Long, currentProfile: PlayerProfile): Result<Unit>
+    fun observeDecks(userId: String): Flow<List<CustomDeck>>
+    suspend fun saveDeck(
+        deckId: String?,
+        name: String,
+        heroClass: HeroClass,
+        cardIds: List<String>
+    ): Result<String>
+    suspend fun deleteDeck(deckId: String): Result<Unit>
+    fun observeMatchHistory(userId: String): Flow<List<MatchRecord>>
+    suspend fun recordMatchOutcome(
+        currentProfile: PlayerProfile?,
+        heroClass: HeroClass,
+        opponentName: String,
+        opponentClass: HeroClass,
+        mode: String,
+        won: Boolean,
+        turns: Int,
+        damageDealt: Int,
+        goldEarned: Int,
+        bossId: String?
+    ): Result<Unit>
+}
+
 class PlayerRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : TavernDataSource {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -35,7 +63,7 @@ class PlayerRepository(
         auth.currentUser?.uid
             ?: throw IllegalStateException("Требуется вход через Google для работы с данными.")
 
-    fun observeProfile(userId: String): Flow<PlayerProfile?> = flow {
+    override fun observeProfile(userId: String): Flow<PlayerProfile?> = flow {
         val uid = requireUserId()
         if (uid != userId) throw IllegalStateException("Несоответствие пользователя")
         val docRef = db.collection("users").document(uid)
@@ -63,7 +91,7 @@ class PlayerRepository(
         )
     }
 
-    suspend fun ensureProfileInitialized(displayNameHint: String?): Result<Unit> {
+    override suspend fun ensureProfileInitialized(displayNameHint: String?): Result<Unit> {
         var path = "users/unknown"
         return try {
             val uid = requireUserId()
@@ -102,7 +130,7 @@ class PlayerRepository(
         }
     }
 
-    suspend fun selectHeroAndDeck(heroClass: HeroClass, deckId: String): Result<Unit> {
+    override suspend fun selectHeroAndDeck(heroClass: HeroClass, deckId: String): Result<Unit> {
         var path = "users/unknown"
         return try {
             val uid = requireUserId()
@@ -125,7 +153,7 @@ class PlayerRepository(
         }
     }
 
-    suspend fun craftCard(cardId: String, cost: Long, currentProfile: PlayerProfile): Result<Unit> {
+    override suspend fun craftCard(cardId: String, cost: Long, currentProfile: PlayerProfile): Result<Unit> {
         var path = "users/unknown"
         return try {
             val uid = requireUserId()
@@ -150,7 +178,7 @@ class PlayerRepository(
         }
     }
 
-    fun observeDecks(userId: String): Flow<List<CustomDeck>> = flow {
+    override fun observeDecks(userId: String): Flow<List<CustomDeck>> = flow {
         val uid = requireUserId()
         if (uid != userId) throw IllegalStateException("Несоответствие пользователя")
         val path = "users/$uid/decks"
@@ -178,7 +206,7 @@ class PlayerRepository(
         )
     }
 
-    suspend fun saveDeck(
+    override suspend fun saveDeck(
         deckId: String?,
         name: String,
         heroClass: HeroClass,
@@ -227,7 +255,7 @@ class PlayerRepository(
         }
     }
 
-    suspend fun deleteDeck(deckId: String): Result<Unit> {
+    override suspend fun deleteDeck(deckId: String): Result<Unit> {
         var path = "users/unknown/decks/$deckId"
         return try {
             val uid = requireUserId()
@@ -244,7 +272,7 @@ class PlayerRepository(
         }
     }
 
-    fun observeMatchHistory(userId: String): Flow<List<MatchRecord>> = flow {
+    override fun observeMatchHistory(userId: String): Flow<List<MatchRecord>> = flow {
         val uid = requireUserId()
         if (uid != userId) throw IllegalStateException("Несоответствие пользователя")
         val path = "users/$uid/match_history"
@@ -273,7 +301,7 @@ class PlayerRepository(
         )
     }
 
-    suspend fun recordMatchOutcome(
+    override suspend fun recordMatchOutcome(
         currentProfile: PlayerProfile?,
         heroClass: HeroClass,
         opponentName: String,

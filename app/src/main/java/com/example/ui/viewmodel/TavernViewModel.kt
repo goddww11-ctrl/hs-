@@ -6,13 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.CustomDeck
 import com.example.data.MatchRecord
 import com.example.data.PlayerProfile
-import com.example.data.PlayerRepository
+import com.example.data.TavernDataSource
 import com.example.game.engine.BattleState
 import com.example.game.engine.MatchMode
 import com.example.game.engine.MatchWinner
 import com.example.game.model.CardCatalog
 import com.example.game.model.CardDefinition
 import com.example.game.model.HeroClass
+import com.example.game.model.PresetDeck
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +32,7 @@ sealed interface UiState<out T> {
 }
 
 class TavernViewModel(
-    private val repository: PlayerRepository,
+    private val repository: TavernDataSource,
     private val currentUserId: String,
     private val userDisplayName: String?
 ) : ViewModel() {
@@ -102,10 +103,22 @@ class TavernViewModel(
 
     fun selectHeroAndStarterDeck(heroClass: HeroClass) {
         viewModelScope.launch {
-            val starterId = "starter_${heroClass.name.lowercase()}"
-            val result = repository.selectHeroAndDeck(heroClass, starterId)
+            val defaultPreset = CardCatalog.presetDecksFor(heroClass).firstOrNull()?.id
+                ?: "starter_${heroClass.name.lowercase()}"
+            val result = repository.selectHeroAndDeck(heroClass, defaultPreset)
             result.onFailure {
                 _feedbackMessage.value = "Не удалось сменить героя: ${it.localizedMessage}"
+            }
+        }
+    }
+
+    fun selectPresetDeck(preset: PresetDeck) {
+        viewModelScope.launch {
+            val result = repository.selectHeroAndDeck(preset.heroClass, preset.id)
+            result.onSuccess {
+                _feedbackMessage.value = "Выбрана колода «${preset.nameRu}»"
+            }.onFailure {
+                _feedbackMessage.value = "Не удалось выбрать колоду: ${it.localizedMessage}"
             }
         }
     }
@@ -193,8 +206,16 @@ class TavernViewModel(
         val selectedHero = profile?.heroClass ?: HeroClass.WARRIOR
         val selectedDeckId = profile?.selectedDeckId ?: ""
         val customDeck = decks.firstOrNull { it.id == selectedDeckId }
-        return if (customDeck != null && customDeck.cardIds.isNotEmpty()) {
-            customDeck.hero to customDeck.cardIds
+        if (customDeck != null && customDeck.cardIds.isNotEmpty()) {
+            return customDeck.hero to customDeck.cardIds
+        }
+        val presetDeck = CardCatalog.presetDeckById(selectedDeckId)
+        if (presetDeck != null && presetDeck.heroClass == selectedHero) {
+            return presetDeck.heroClass to presetDeck.cardIds
+        }
+        val fallbackPreset = CardCatalog.presetDecksFor(selectedHero).firstOrNull()
+        return if (fallbackPreset != null) {
+            fallbackPreset.heroClass to fallbackPreset.cardIds
         } else {
             selectedHero to CardCatalog.starterDeckFor(selectedHero)
         }

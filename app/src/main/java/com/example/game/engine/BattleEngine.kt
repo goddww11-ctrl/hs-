@@ -1,11 +1,13 @@
 package com.example.game.engine
 
+import com.example.game.model.ArenaTheme
 import com.example.game.model.CampaignBoss
 import com.example.game.model.CardCatalog
 import com.example.game.model.CardDefinition
 import com.example.game.model.CardEffect
 import com.example.game.model.CardType
 import com.example.game.model.EffectTiming
+import com.example.game.model.HeroAura
 import com.example.game.model.HeroClass
 import com.example.game.model.Keyword
 import com.example.game.model.TargetRequirement
@@ -18,6 +20,7 @@ object BattleEngine {
         playerHero: HeroClass,
         playerDeckIds: List<String>,
         enemyHero: HeroClass,
+        arenaTheme: ArenaTheme = ArenaTheme.INFERNAL,
         enemyName: String = "Мастер Таверны (${enemyHero.titleRu})",
         random: Random = Random.Default
     ): BattleState {
@@ -28,6 +31,7 @@ object BattleEngine {
 
         return initializeMatch(
             mode = MatchMode.DUEL,
+            arenaTheme = arenaTheme,
             bossId = null,
             playerHero = playerHero,
             playerDeck = playerDeck,
@@ -45,6 +49,7 @@ object BattleEngine {
         playerHero: HeroClass,
         playerDeckIds: List<String>,
         boss: CampaignBoss,
+        arenaTheme: ArenaTheme = ArenaTheme.forBoss(boss.id),
         random: Random = Random.Default
     ): BattleState {
         val playerDeck = resolveDeck(playerDeckIds, playerHero).shuffled(random)
@@ -54,6 +59,7 @@ object BattleEngine {
 
         return initializeMatch(
             mode = MatchMode.CAMPAIGN,
+            arenaTheme = arenaTheme,
             bossId = boss.id,
             playerHero = playerHero,
             playerDeck = playerDeck,
@@ -75,6 +81,7 @@ object BattleEngine {
 
     private fun initializeMatch(
         mode: MatchMode,
+        arenaTheme: ArenaTheme,
         bossId: String?,
         playerHero: HeroClass,
         playerDeck: List<CardDefinition>,
@@ -98,6 +105,7 @@ object BattleEngine {
 
         return BattleState(
             mode = mode,
+            arenaTheme = arenaTheme,
             bossId = bossId,
             phase = BattlePhase.MULLIGAN,
             turnNumber = 1,
@@ -127,7 +135,7 @@ object BattleEngine {
                 hand = enemyHand
             ),
             battleLog = listOf(
-                BattleLogEntry("log_0", 1, "Дуэль началась! Выберите карты для замены.", true)
+                BattleLogEntry("log_0", 1, "Дуэль началась (${arenaTheme.titleRu})! Выберите карты для замены.", true)
             ),
             nextInstanceSeq = seq
         )
@@ -203,13 +211,17 @@ object BattleEngine {
 
     fun effectiveManaCost(state: BattleState, side: Side, card: CardDefinition): Int {
         val actor = if (side == Side.PLAYER) state.player else state.enemy
-        val discount = if (
+        val mageDiscount = if (
             actor.heroClass == HeroClass.MAGE &&
             card.type == CardType.SPELL &&
             actor.spellsCastThisTurn == 0 &&
             card.manaCost > 0
         ) 1 else 0
-        return (card.manaCost - discount).coerceAtLeast(0)
+        val auraDiscount = if (
+            actor.activeAura == HeroAura.RUNE_SINGULARITY &&
+            card.type == CardType.SPELL
+        ) 2 else 0
+        return (card.manaCost - mageDiscount - auraDiscount).coerceAtLeast(0)
     }
 
     fun canPlayCard(state: BattleState, side: Side, handCard: HandCard): Boolean {
@@ -338,22 +350,55 @@ object BattleEngine {
 
         next = when (actor.heroClass) {
             HeroClass.WARRIOR -> {
-                next.appendLog("${if (side == Side.PLAYER) "Вы используете" else "${actor.nameRu} использует"} «Поднять щит» (+2 брони, +1 к атаке).", side == Side.PLAYER)
-                    .let {
-                        updateSide(it, side) { h ->
-                            h.copy(armor = h.armor + 2, attackThisTurn = h.attackThisTurn + 1)
-                        }
+                val armorGain = if (actor.heroPowerLevel >= 2) 4 else 2
+                val atkGain = if (actor.heroPowerLevel >= 2) 3 else 1
+                next.appendLog(
+                    "${if (side == Side.PLAYER) "Вы используете" else "${actor.nameRu} использует"} «${actor.heroPowerNameRu}» (+$armorGain брони, +$atkGain к атаке).",
+                    side == Side.PLAYER
+                ).let {
+                    updateSide(it, side) { h ->
+                        h.copy(armor = h.armor + armorGain, attackThisTurn = h.attackThisTurn + atkGain)
                     }
+                }
             }
             HeroClass.MAGE -> {
                 val chosen = targetId ?: if (side == Side.PLAYER) BattleState.HERO_TARGET_ENEMY else BattleState.HERO_TARGET_PLAYER
-                next.appendLog("${if (side == Side.PLAYER) "Вы применяете" else "${actor.nameRu} применяет"} «Вспышку огня».", side == Side.PLAYER)
-                    .let { dealDamageToTarget(it, side, chosen, 1, freeze = false, lifesteal = false, poisonous = false) }
+                val dmg = if (actor.heroPowerLevel >= 2) 3 else 1
+                val freeze = actor.heroPowerLevel >= 2
+                next.appendLog(
+                    "${if (side == Side.PLAYER) "Вы применяете" else "${actor.nameRu} применяет"} «${actor.heroPowerNameRu}».",
+                    side == Side.PLAYER
+                ).let { dealDamageToTarget(it, side, chosen, dmg, freeze = freeze, lifesteal = false, poisonous = false) }
             }
             HeroClass.WARLOCK -> {
-                next.appendLog("${if (side == Side.PLAYER) "Вы применяете" else "${actor.nameRu} применяет"} «Жизнеотвод» (-2 HP, +1 карта).", side == Side.PLAYER)
-                    .let { dealDamageToHero(it, side, 2) }
-                    .let { drawCards(it, side, 1) }
+                if (actor.heroPowerLevel >= 2) {
+                    next.appendLog(
+                        "${if (side == Side.PLAYER) "Вы применяете" else "${actor.nameRu} применяет"} «${actor.heroPowerNameRu}» (+1 карта, 2 урона врагу, +2 HP).",
+                        side == Side.PLAYER
+                    )
+                        .let { drawCards(it, side, 1) }
+                        .let {
+                            val enemyTarget = if (side == Side.PLAYER) BattleState.HERO_TARGET_ENEMY else BattleState.HERO_TARGET_PLAYER
+                            dealDamageToTarget(it, side, enemyTarget, 2, freeze = false, lifesteal = false, poisonous = false)
+                        }
+                        .let { healHero(it, side, 2) }
+                } else {
+                    next.appendLog(
+                        "${if (side == Side.PLAYER) "Вы применяете" else "${actor.nameRu} применяет"} «${actor.heroPowerNameRu}» (-2 HP, +1 карта).",
+                        side == Side.PLAYER
+                    )
+                        .let { dealDamageToHero(it, side, 2) }
+                        .let { drawCards(it, side, 1) }
+                }
+            }
+        }
+
+        // Trigger INSPIRE effects on friendly minions currently on the board
+        val boardSnapshot = (if (side == Side.PLAYER) next.player.board else next.enemy.board)
+        for (minion in boardSnapshot) {
+            val inspireEffects = minion.definition.effects.filter { it.timing == EffectTiming.INSPIRE }
+            for (effect in inspireEffects) {
+                next = applyEffect(next, side, effect, targetId = null, isSpell = false, sourceMinionId = minion.instanceId)
             }
         }
         return checkWinCondition(resolveDeaths(next))
@@ -492,13 +537,14 @@ object BattleEngine {
                 )
             }
         )
-        val next = state.copy(
+        var next = state.copy(
             phase = BattlePhase.AI_THINKING,
             player = clearedPlayer,
             enemy = refreshedEnemy,
             targetingMode = null,
             recentImpacts = emptyList()
         ).appendLog("Ход противника (${refreshedEnemy.nameRu}).", false)
+        next = applyTurnStartAura(next, Side.ENEMY)
         return checkWinCondition(drawCards(next, Side.ENEMY, 1))
     }
 
@@ -527,7 +573,7 @@ object BattleEngine {
                 )
             }
         )
-        val next = state.copy(
+        var next = state.copy(
             phase = BattlePhase.PLAYER_TURN,
             turnNumber = nextTurn,
             player = refreshedPlayer,
@@ -535,7 +581,51 @@ object BattleEngine {
             targetingMode = null,
             recentImpacts = emptyList()
         ).appendLog("Ход $nextTurn: ваш ход! Мана: $newMaxMana/$newMaxMana.", true)
+        next = applyTurnStartAura(next, Side.PLAYER)
         return checkWinCondition(drawCards(next, Side.PLAYER, 1))
+    }
+
+    private fun applyTurnStartAura(state: BattleState, side: Side): BattleState {
+        val actor = if (side == Side.PLAYER) state.player else state.enemy
+        return when (actor.activeAura) {
+            HeroAura.TITAN_FORGE -> {
+                var s = updateSide(state, side) { it.copy(armor = it.armor + 3) }
+                s = summonToken(s, side, "tok_golem", 1)
+                s.appendLog("Аура «Клятва Титана»: +3 брони и Рунный голем 3/3.", side == Side.PLAYER)
+            }
+            HeroAura.ABYSS_GATE -> {
+                var s = updateSide(state, side) { hero ->
+                    hero.copy(
+                        board = hero.board.map { m ->
+                            m.copy(
+                                attack = m.attack + 1,
+                                currentHealth = m.currentHealth + 1,
+                                maxHealth = m.maxHealth + 1
+                            )
+                        }
+                    )
+                }
+                val def = CardCatalog.getById("tok_skeleton")
+                if (def != null) {
+                    val cur = if (side == Side.PLAYER) s.player else s.enemy
+                    if (cur.board.size < BattleState.MAX_BOARD_SIZE) {
+                        val seq = s.nextInstanceSeq
+                        val risen = BoardMinion(
+                            instanceId = "m_$seq",
+                            definition = def,
+                            attack = 2,
+                            currentHealth = 2,
+                            maxHealth = 2,
+                            keywords = setOf(Keyword.LIFESTEAL),
+                            attacksRemainingThisTurn = 0
+                        )
+                        s = updateSide(s, side) { it.copy(board = it.board + risen) }.copy(nextInstanceSeq = seq + 1)
+                    }
+                }
+                s.appendLog("Аура «Врата Бездны»: скелет 2/2 с Вампиризмом и +1/+1 союзникам.", side == Side.PLAYER)
+            }
+            HeroAura.RUNE_SINGULARITY, null -> state
+        }
     }
 
     fun concede(state: BattleState): BattleState {
@@ -553,7 +643,8 @@ object BattleEngine {
         sourceSide: Side,
         effect: CardEffect,
         targetId: String?,
-        isSpell: Boolean
+        isSpell: Boolean,
+        sourceMinionId: String? = null
     ): BattleState {
         val actor = if (sourceSide == Side.PLAYER) state.player else state.enemy
         val spellBonus = if (isSpell) actor.spellDamageBonus else 0
@@ -594,8 +685,25 @@ object BattleEngine {
                             m.copy(
                                 attack = m.attack + effect.attackBonus,
                                 currentHealth = m.currentHealth + effect.healthBonus,
-                                maxHealth = m.maxHealth + effect.healthBonus
+                                maxHealth = m.maxHealth + effect.healthBonus,
+                                keywords = if (effect.grantLifesteal) m.keywords + Keyword.LIFESTEAL else m.keywords
                             )
+                        }
+                    )
+                }
+            }
+            is CardEffect.BuffSelf -> {
+                if (sourceMinionId == null) return state
+                updateSide(state, sourceSide) { hero ->
+                    hero.copy(
+                        board = hero.board.map { m ->
+                            if (m.instanceId == sourceMinionId) {
+                                m.copy(
+                                    attack = m.attack + effect.attackBonus,
+                                    currentHealth = m.currentHealth + effect.healthBonus,
+                                    maxHealth = m.maxHealth + effect.healthBonus
+                                )
+                            } else m
                         }
                     )
                 }
@@ -644,6 +752,42 @@ object BattleEngine {
             }
             is CardEffect.GainTurnMana -> {
                 updateSide(state, sourceSide) { it.copy(mana = (it.mana + effect.amount).coerceAtMost(BattleState.MAX_MANA)) }
+            }
+            is CardEffect.DamageTargetByArmor -> {
+                val chosen = targetId ?: fallbackEnemyTarget
+                val dmg = (actor.armor + spellBonus).coerceAtLeast(0)
+                dealDamageToTarget(state, sourceSide, chosen, dmg, freeze = false, lifesteal = false, poisonous = false)
+            }
+            is CardEffect.DamageTargetBonusIfFrozen -> {
+                val chosen = targetId ?: fallbackEnemyTarget
+                val isTargetFrozen = when (chosen) {
+                    BattleState.HERO_TARGET_PLAYER -> state.player.heroFrozen
+                    BattleState.HERO_TARGET_ENEMY -> state.enemy.heroFrozen
+                    else -> (state.player.board + state.enemy.board).firstOrNull { it.instanceId == chosen }?.frozen == true
+                }
+                val base = if (isTargetFrozen) effect.frozenDamage else effect.baseDamage
+                dealDamageToTarget(state, sourceSide, chosen, base + spellBonus, freeze = false, lifesteal = false, poisonous = false)
+            }
+            is CardEffect.DamageEnemyHeroAndHeal -> {
+                val dmg = effect.amount + spellBonus
+                dealDamageToTarget(state, sourceSide, fallbackEnemyTarget, dmg, freeze = false, lifesteal = true, poisonous = false)
+            }
+            is CardEffect.UpgradeHeroPower -> {
+                updateSide(state, sourceSide) {
+                    it.copy(
+                        heroPowerLevel = maxOf(it.heroPowerLevel, 2),
+                        heroPowerCost = effect.newCost,
+                        heroPowerNameRu = effect.newNameRu,
+                        heroPowerDescRu = effect.newDescRu
+                    )
+                }.appendLog("Сила героя улучшена: «${effect.newNameRu}» (${effect.newCost} м.)!", sourceSide == Side.PLAYER)
+            }
+            is CardEffect.RefreshHeroPower -> {
+                updateSide(state, sourceSide) { it.copy(usedHeroPowerThisTurn = false) }
+            }
+            is CardEffect.ActivateHeroAura -> {
+                updateSide(state, sourceSide) { it.copy(activeAura = effect.aura) }
+                    .appendLog("Активирована аура «${effect.aura.titleRu}»!", sourceSide == Side.PLAYER)
             }
         }
     }
@@ -829,9 +973,13 @@ object BattleEngine {
         val winner = if (enemyDead && !playerDead) MatchWinner.PLAYER else if (enemyDead && playerDead) MatchWinner.PLAYER else MatchWinner.ENEMY
         val bossReward = state.bossId?.let { id -> CardCatalog.campaignBosses.firstOrNull { it.id == id }?.goldReward }
         val gold = if (winner == MatchWinner.PLAYER) {
-            bossReward ?: 40
+            when {
+                state.mode == MatchMode.TUTORIAL && state.tutorialStage == 6 -> 60
+                state.mode == MatchMode.TUTORIAL -> 20
+                else -> bossReward ?: 40
+            }
         } else {
-            15
+            if (state.mode == MatchMode.TUTORIAL) 0 else 15
         }
         return state.copy(
             phase = BattlePhase.GAME_OVER,

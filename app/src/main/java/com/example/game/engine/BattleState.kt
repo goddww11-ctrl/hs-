@@ -1,12 +1,15 @@
 package com.example.game.engine
 
+import com.example.game.model.ArenaTheme
 import com.example.game.model.CardDefinition
+import com.example.game.model.HeroAura
 import com.example.game.model.HeroClass
 import com.example.game.model.Keyword
 
 enum class MatchMode {
     CAMPAIGN,
-    DUEL
+    DUEL,
+    TUTORIAL
 }
 
 enum class BattlePhase {
@@ -58,9 +61,11 @@ data class HeroCombatState(
     val mana: Int = 1,
     val maxMana: Int = 1,
     val usedHeroPowerThisTurn: Boolean = false,
+    val heroPowerLevel: Int = 1,
     val heroPowerNameRu: String = heroClass.heroPowerNameRu,
     val heroPowerDescRu: String = heroClass.heroPowerDescRu,
     val heroPowerCost: Int = heroClass.heroPowerCost,
+    val activeAura: HeroAura? = null,
     val spellsCastThisTurn: Int = 0,
     val fatigueCount: Int = 0,
     val deck: List<CardDefinition> = emptyList(),
@@ -71,7 +76,8 @@ data class HeroCombatState(
         get() = attackThisTurn > 0 && !heroAttackedThisTurn && !heroFrozen
 
     val spellDamageBonus: Int
-        get() = board.count { Keyword.SPELL_DAMAGE in it.keywords }
+        get() = board.count { Keyword.SPELL_DAMAGE in it.keywords } +
+            if (activeAura == HeroAura.RUNE_SINGULARITY) 2 else 0
 }
 
 sealed interface TargetingMode {
@@ -97,7 +103,9 @@ data class ImpactFlash(
 
 data class BattleState(
     val mode: MatchMode,
+    val arenaTheme: ArenaTheme = ArenaTheme.INFERNAL,
     val bossId: String? = null,
+    val tutorialStage: Int? = null,
     val phase: BattlePhase = BattlePhase.MULLIGAN,
     val turnNumber: Int = 1,
     val player: HeroCombatState,

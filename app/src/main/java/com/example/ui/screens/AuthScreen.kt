@@ -1,5 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -31,9 +41,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -67,13 +80,39 @@ import com.example.ui.theme.TavernWoodSurface
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onEnterGuestMode: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var contentVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        contentVisible = true
+    }
+
+    val haloTransition = rememberInfiniteTransition(label = "crest_halo")
+    val haloScale by haloTransition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "halo_scale"
+    )
+    val haloAlpha by haloTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "halo_alpha"
+    )
 
     Box(
         modifier = Modifier
@@ -111,25 +150,46 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            AnimatedVisibility(
+                visible = contentVisible,
+                enter = fadeIn(tween(280)) + slideInVertically(tween(280)) { it / 12 }
+            ) {
             Column(
                 modifier = Modifier.widthIn(max = 460.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    modifier = Modifier.size(112.dp),
-                    shape = CircleShape,
-                    color = TavernMahogany,
-                    border = BorderStroke(2.5.dp, BurnishedGold),
-                    shadowElevation = 12.dp
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_launcher_crest),
-                        contentDescription = "Герб Таверны Легенд",
-                        contentScale = ContentScale.Crop,
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .size(128.dp)
+                            .graphicsLayer {
+                                scaleX = haloScale
+                                scaleY = haloScale
+                                alpha = haloAlpha
+                            }
                             .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(BurnishedGold.copy(alpha = 0.55f), Color.Transparent)
+                                )
+                            )
                     )
+                    Surface(
+                        modifier = Modifier.size(112.dp),
+                        shape = CircleShape,
+                        color = TavernMahogany,
+                        border = BorderStroke(2.5.dp, BurnishedGold),
+                        shadowElevation = 12.dp
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_launcher_crest),
+                            contentDescription = "Герб Таверны Легенд",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -252,12 +312,40 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
+                OutlinedButton(
+                    onClick = onEnterGuestMode,
+                    enabled = !isLoading,
+                    border = BorderStroke(1.2.dp, BurnishedGold.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("guest_mode_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Visibility,
+                        contentDescription = null,
+                        tint = BurnishedGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Посмотреть без входа (Гость)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ParchmentCream
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 Text(
-                    text = "Прогресс кампании, золото и колоды привязываются к вашему аккаунту",
+                    text = "Прогресс кампании, золото и колоды привязываются к вашему аккаунту Google. В гостевом режиме можно свободно осмотреть таверну и сыграть без сохранения.",
                     style = MaterialTheme.typography.bodySmall,
                     color = ParchmentMuted.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center
                 )
+            }
             }
         }
     }

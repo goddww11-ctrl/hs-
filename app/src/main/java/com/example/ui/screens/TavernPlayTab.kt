@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,8 +30,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -39,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,15 +63,21 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CustomDeck
 import com.example.data.PlayerProfile
+import com.example.game.model.ArenaTheme
 import com.example.game.model.CampaignBoss
 import com.example.game.model.CardCatalog
 import com.example.game.model.CardDefinition
 import com.example.game.model.CardType
+import com.example.game.model.DeckArchetype
 import com.example.game.model.HeroClass
+import com.example.game.model.PresetDeck
+import com.example.game.tutorial.TutorialCatalog
+import com.example.ui.components.CardArtworkBackdrop
 import com.example.ui.components.CardDetailDialog
 import com.example.ui.theme.BurnishedGold
 import com.example.ui.theme.ManaCrystalBlue
@@ -78,14 +95,25 @@ fun TavernPlayTab(
     profile: PlayerProfile?,
     decks: List<CustomDeck>,
     onSelectHero: (HeroClass) -> Unit,
-    onStartDuel: (enemyHero: HeroClass) -> Unit,
+    onSelectPresetDeck: (PresetDeck) -> Unit,
+    completedTutorialStages: Set<Int> = emptySet(),
+    onStartTutorial: (stageIndex: Int, heroClass: HeroClass) -> Unit = { _, _ -> },
+    onStartDuel: (enemyHero: HeroClass, arenaTheme: ArenaTheme) -> Unit,
     onStartCampaign: (boss: CampaignBoss) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeHero = profile?.heroClass ?: HeroClass.WARRIOR
+    val heroPresets = remember(activeHero) { CardCatalog.presetDecksFor(activeHero) }
     val activeCustomDeck = decks.firstOrNull { it.id == profile?.selectedDeckId }
-    val activeDeckTitle = activeCustomDeck?.name ?: "Стартовая колода (${activeHero.titleRu})"
+    val activePresetDeck = remember(profile?.selectedDeckId, heroPresets) {
+        heroPresets.firstOrNull { it.id == profile?.selectedDeckId }
+            ?: if (activeCustomDeck == null) heroPresets.firstOrNull() else null
+    }
+    val activeDeckTitle = activeCustomDeck?.name
+        ?: activePresetDeck?.let { "${it.nameRu} (${it.archetype.labelRu})" }
+        ?: "Стартовая колода (${activeHero.titleRu})"
     var selectedOpponent by remember { mutableStateOf(HeroClass.MAGE) }
+    var selectedArena by remember { mutableStateOf(ArenaTheme.INFERNAL) }
     var showHeroSelector by remember { mutableStateOf(false) }
     var inspectedSignature by remember { mutableStateOf<CardDefinition?>(null) }
 
@@ -102,6 +130,142 @@ fun TavernPlayTab(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Tutorial Hub Card for Newcomers
+            item {
+                val rounds = TutorialCatalog.rounds
+                val doneCount = completedTutorialStages.count { it in 1..rounds.size }
+                val nextStage = (1..rounds.size).firstOrNull { it !in completedTutorialStages } ?: 1
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = TavernWoodSurface),
+                    border = BorderStroke(1.5.dp, ReadyEmerald.copy(alpha = 0.72f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = ReadyEmerald.copy(alpha = 0.2f),
+                                    border = BorderStroke(1.dp, ReadyEmerald)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.School,
+                                        contentDescription = "Обучение",
+                                        tint = ReadyEmerald,
+                                        modifier = Modifier
+                                            .padding(8.dp)
+                                            .size(22.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "Обучение для новичков",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ParchmentCream
+                                    )
+                                    Text(
+                                        text = "6 раундов с подсветкой и финальный бой • $doneCount/${rounds.size}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (doneCount == rounds.size) ReadyEmerald else ParchmentMuted
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = { onStartTutorial(nextStage, activeHero) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ReadyEmerald,
+                                    contentColor = TavernObsidian
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("start_tutorial_button")
+                            ) {
+                                Text(
+                                    text = when {
+                                        doneCount == 0 -> "Начать"
+                                        doneCount == rounds.size -> "Ещё раз"
+                                        else -> "Раунд $nextStage"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        // Compact 2x3 grid of clickable tutorial rounds
+                        rounds.chunked(3).forEach { rowRounds ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                rowRounds.forEach { round ->
+                                    val done = round.stageIndex in completedTutorialStages
+                                    val isNext = round.stageIndex == nextStage && !done
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = when {
+                                            done -> ReadyEmerald.copy(alpha = 0.16f)
+                                            isNext -> BurnishedGold.copy(alpha = 0.16f)
+                                            else -> TavernObsidian.copy(alpha = 0.62f)
+                                        },
+                                        border = BorderStroke(
+                                            width = if (isNext || done) 1.2.dp else 1.dp,
+                                            color = when {
+                                                done -> ReadyEmerald
+                                                isNext -> BurnishedGold
+                                                else -> TavernBorder
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .clickable { onStartTutorial(round.stageIndex, activeHero) }
+                                            .testTag("tutorial_stage_${round.stageIndex}")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = if (done) "✓ ${round.stageIndex}" else "${round.stageIndex}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = when {
+                                                    done -> ReadyEmerald
+                                                    isNext -> BurnishedGold
+                                                    else -> ParchmentMuted
+                                                }
+                                            )
+                                            Text(
+                                                text = round.shortTitleRu,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ParchmentCream,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Header Hero Showcase + Hero Selector Toggle
             item {
                 Card(
@@ -109,57 +273,88 @@ fun TavernPlayTab(
                     colors = CardDefaults.cardColors(containerColor = TavernWoodSurface),
                     border = BorderStroke(1.5.dp, activeHero.accentColor.copy(alpha = 0.75f))
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        activeHero.accentColor.copy(alpha = 0.28f),
-                                        TavernMahogany
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Crossfade(
+                            targetState = activeHero,
+                            animationSpec = tween(260),
+                            label = "hero_banner_art"
+                        ) { hero ->
+                            Image(
+                                painter = painterResource(id = hero.bannerArtRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(210.dp),
+                                alpha = 0.34f
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(210.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            activeHero.accentColor.copy(alpha = 0.22f),
+                                            TavernMahogany.copy(alpha = 0.84f),
+                                            TavernWoodSurface
+                                        )
                                     )
                                 )
-                            )
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                modifier = Modifier.size(72.dp),
-                                shape = CircleShape,
-                                border = BorderStroke(2.5.dp, BurnishedGold)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = activeHero.portraitRes),
-                                    contentDescription = activeHero.heroNameRu,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape)
-                                )
+                            Crossfade(
+                                targetState = activeHero,
+                                animationSpec = tween(240),
+                                label = "hero_header_info"
+                            ) { hero ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.size(72.dp),
+                                        shape = CircleShape,
+                                        border = BorderStroke(2.5.dp, BurnishedGold),
+                                        shadowElevation = 6.dp
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = hero.portraitRes),
+                                            contentDescription = hero.heroNameRu,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${hero.titleRu} • ${hero.titleBadgeRu}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = BurnishedGold
+                                        )
+                                        Text(
+                                            text = hero.heroNameRu,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            color = ParchmentCream
+                                        )
+                                        Text(
+                                            text = "Колода: $activeDeckTitle",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = ManaCrystalBlue
+                                        )
+                                    }
+                                }
                             }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${activeHero.titleRu} • ${activeHero.titleBadgeRu}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = BurnishedGold
-                                )
-                                Text(
-                                    text = activeHero.heroNameRu,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = ParchmentCream
-                                )
-                                Text(
-                                    text = "Колода: $activeDeckTitle",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ManaCrystalBlue
-                                )
-                            }
-                        }
 
                         // Passive Ability Card
                         Surface(
@@ -246,13 +441,15 @@ fun TavernPlayTab(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = activeHero.accentColor.copy(alpha = 0.25f),
+                                        color = TavernObsidian,
                                         border = BorderStroke(1.dp, BurnishedGold),
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(52.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(text = signatureCard.glyphSymbol, fontSize = 22.sp)
-                                        }
+                                        CardArtworkBackdrop(
+                                            card = signatureCard,
+                                            glyphFontSize = 12.sp,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -326,21 +523,81 @@ fun TavernPlayTab(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
+                        }
                     }
                 }
             }
 
-            if (showHeroSelector) {
-                items(HeroClass.entries, key = { "hero_detail_${it.name}" }) { hero ->
-                    HeroSelectionDetailCard(
-                        hero = hero,
-                        selected = hero == activeHero,
-                        onSelect = {
-                            onSelectHero(hero)
-                            showHeroSelector = false
-                        },
-                        onInspectSignature = { card -> inspectedSignature = card }
-                    )
+            item {
+                AnimatedVisibility(
+                    visible = showHeroSelector,
+                    enter = expandVertically(tween(240)) + fadeIn(tween(220)),
+                    exit = shrinkVertically(tween(200)) + fadeOut(tween(180))
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HeroClass.entries.forEach { hero ->
+                            HeroSelectionDetailCard(
+                                hero = hero,
+                                selected = hero == activeHero,
+                                onSelect = {
+                                    onSelectHero(hero)
+                                    showHeroSelector = false
+                                },
+                                onInspectSignature = { card -> inspectedSignature = card }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3 Ready-Made Unique Archetype Decks for the active hero
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = TavernWoodSurface),
+                    border = BorderStroke(1.dp, activeHero.accentColor.copy(alpha = 0.6f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Готовые колоды: ${activeHero.titleRu}",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = BurnishedGold
+                                )
+                                Text(
+                                    text = "3 уникальные сборки • нажмите на карту для подробностей",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ParchmentMuted
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.Layers,
+                                contentDescription = null,
+                                tint = BurnishedGold
+                            )
+                        }
+
+                        heroPresets.forEach { preset ->
+                            val isSelected = activeCustomDeck == null && activePresetDeck?.id == preset.id
+                            PresetDeckSelectorCard(
+                                preset = preset,
+                                selected = isSelected,
+                                accentColor = activeHero.accentColor,
+                                onSelect = { onSelectPresetDeck(preset) },
+                                onInspectKeyCard = { card -> inspectedSignature = card }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -407,8 +664,71 @@ fun TavernPlayTab(
                             }
                         }
 
+                        Text(
+                            text = "3D-арена:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ParchmentCream
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ArenaTheme.entries.forEach { arena ->
+                                val isSelected = selectedArena == arena
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = TavernObsidian,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) arena.accentColor else TavernBorder
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(68.dp)
+                                        .clickable { selectedArena = arena }
+                                        .testTag("duel_arena_${arena.name.lowercase()}")
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        Image(
+                                            painter = painterResource(id = arena.boardRes),
+                                            contentDescription = arena.titleRu,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                            alpha = if (isSelected) 0.78f else 0.45f
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            TavernObsidian.copy(alpha = 0.1f),
+                                                            TavernObsidian.copy(alpha = 0.85f)
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = arena.titleRu,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) arena.accentColor else ParchmentCream,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Button(
-                            onClick = { onStartDuel(selectedOpponent) },
+                            onClick = { onStartDuel(selectedOpponent, selectedArena) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = BurnishedGold,
                                 contentColor = TavernObsidian
@@ -464,6 +784,132 @@ fun TavernPlayTab(
             unlocked = true,
             onDismiss = { inspectedSignature = null }
         )
+    }
+}
+
+@Composable
+private fun PresetDeckSelectorCard(
+    preset: PresetDeck,
+    selected: Boolean,
+    accentColor: androidx.compose.ui.graphics.Color,
+    onSelect: () -> Unit,
+    onInspectKeyCard: (CardDefinition) -> Unit
+) {
+    val keyCard = remember(preset.keyCardId) { CardCatalog.getById(preset.keyCardId) }
+    val badgeColor = when (preset.archetype) {
+        DeckArchetype.IMBA -> BurnishedGold
+        DeckArchetype.MECHANIC -> ManaCrystalBlue
+        DeckArchetype.HERO_POWER -> ReadyEmerald
+    }
+    val badgeIcon = when (preset.archetype) {
+        DeckArchetype.IMBA -> Icons.Filled.WorkspacePremium
+        DeckArchetype.MECHANIC -> Icons.Filled.Layers
+        DeckArchetype.HERO_POWER -> Icons.Filled.Bolt
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) accentColor.copy(alpha = 0.22f) else TavernObsidian.copy(alpha = 0.58f),
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) BurnishedGold else TavernBorder
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable { onSelect() }
+            .testTag("preset_deck_${preset.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (keyCard != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = TavernObsidian,
+                    border = BorderStroke(1.2.dp, badgeColor),
+                    modifier = Modifier
+                        .size(56.dp)
+                        .minimumInteractiveComponentSize()
+                        .clickable { onInspectKeyCard(keyCard) }
+                        .testTag("inspect_preset_key_${preset.id}")
+                ) {
+                    CardArtworkBackdrop(
+                        card = keyCard,
+                        glyphFontSize = 11.sp,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = badgeColor.copy(alpha = 0.18f),
+                        border = BorderStroke(0.8.dp, badgeColor.copy(alpha = 0.7f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = badgeIcon,
+                                contentDescription = null,
+                                tint = badgeColor,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = preset.archetype.labelRu,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${preset.cardIds.size} карт",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ParchmentMuted
+                    )
+                }
+                Text(
+                    text = preset.nameRu,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) BurnishedGold else ParchmentCream,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = preset.taglineRu,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ParchmentMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = "Выбрана",
+                    tint = BurnishedGold,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
     }
 }
 
@@ -576,12 +1022,35 @@ private fun CampaignBossCard(
             color = if (defeated) ReadyEmerald.copy(alpha = 0.65f) else boss.heroClass.accentColor.copy(alpha = 0.6f)
         )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = boss.heroClass.bannerArtRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(110.dp),
+                alpha = 0.24f
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(110.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                boss.heroClass.accentColor.copy(alpha = 0.16f),
+                                TavernWoodSurface
+                            )
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -677,6 +1146,7 @@ private fun CampaignBossCard(
                     )
                 }
             }
+        }
         }
     }
 }

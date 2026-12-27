@@ -19,7 +19,8 @@ enum class HeroClass(
     val passiveDescRu: String,
     val signatureCardId: String,
     val accentColor: Color,
-    @DrawableRes val portraitRes: Int
+    @DrawableRes val portraitRes: Int,
+    @DrawableRes val bannerArtRes: Int
 ) {
     WARRIOR(
         titleRu = "Воин",
@@ -33,7 +34,8 @@ enum class HeroClass(
         passiveDescRu = "В начале вашего хода герой получает +1 к броне. Существа с Провокацией выходят с +1 к здоровью.",
         signatureCardId = "w_sig_bulwark",
         accentColor = WarriorCrimson,
-        portraitRes = R.drawable.img_hero_warrior
+        portraitRes = R.drawable.img_hero_warrior,
+        bannerArtRes = R.drawable.img_art_warrior
     ),
     MAGE(
         titleRu = "Маг",
@@ -47,7 +49,8 @@ enum class HeroClass(
         passiveDescRu = "Первое заклинание, которое вы разыгрываете в каждом ходу, стоит на 1 ману меньше.",
         signatureCardId = "m_sig_chronomancy",
         accentColor = MageSapphire,
-        portraitRes = R.drawable.img_hero_mage
+        portraitRes = R.drawable.img_hero_mage,
+        bannerArtRes = R.drawable.img_art_mage
     ),
     WARLOCK(
         titleRu = "Чернокнижник",
@@ -61,7 +64,8 @@ enum class HeroClass(
         passiveDescRu = "Когда ваше существо погибает, герой восстанавливает 2 HP и наносит 1 урон вражескому герою.",
         signatureCardId = "k_sig_soulreaper",
         accentColor = WarlockViolet,
-        portraitRes = R.drawable.img_hero_warlock
+        portraitRes = R.drawable.img_hero_warlock,
+        bannerArtRes = R.drawable.img_art_warlock
     );
 
     companion object {

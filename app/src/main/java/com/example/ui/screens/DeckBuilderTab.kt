@@ -355,7 +355,7 @@ private fun DeckEditorView(
         }
     }
 
-    val availableCards = remember(selectedHero) {
+    val availableCards = remember(selectedHero, unlockedIds) {
         CardCatalog.collectibleCards.filter {
             (it.heroClass == null || it.heroClass == selectedHero) && it.id in unlockedIds
         }.sortedBy { it.manaCost }
